@@ -171,22 +171,65 @@ def plot_match(model, scaler, data, match_id, filename="win_probability_graph.pn
     print(f"Saved {filename}")
 
 
+
+def ask_user_and_predict(model, scaler):
+    print("\n--- Live Win Probability ---")
+    print("(Press Ctrl+C to stop)\n")
+
+    while True:
+        try:
+            target = int(input("Target (runs to win): "))
+            score = int(input("Current score: "))
+            wickets_fallen = int(input("Wickets fallen: "))
+            overs = float(input("Overs completed (like 16.4): "))
+        except ValueError:
+            print("Please enter numbers only.\n")
+            continue
+
+        # Convert overs like 16.4 -> 16 overs + 4 balls = 100 balls
+        whole = int(overs)
+        extra = round((overs - whole) * 10)
+        balls_bowled = whole * 6 + extra
+
+        # Check for wrong input
+        if not (0 < balls_bowled < 120):
+            print("Overs must be more than 0 and less than 20.\n")
+            continue
+        if score >= target:
+            print("Chasing team has already won!\n")
+            continue
+        if not (0 <= wickets_fallen <= 9):
+            print("Wickets fallen must be between 0 and 9.\n")
+            continue
+
+        p = predict_win(model, scaler, target, score, wickets_fallen, balls_bowled)
+        print(f"\nChasing team win chance : {p*100:.1f}%")
+        print(f"Bowling team win chance : {(1-p)*100:.1f}%\n")
+
+        again = input("Predict another? (y/n): ").strip().lower()
+        if again != "y":
+            break
+
+
 # ---------------------------------------------------------------
 # MAIN
 # ---------------------------------------------------------------
 if __name__ == "__main__":
-    matches, balls = load_data()
+    matches, balls = load_data("archive/matches.csv", "archive/deliveries.csv")
     data = build_dataset(matches, balls)
     print("Rows:", len(data), "| Matches:", data["match_id"].nunique())
     print("Chasing team win rate:", round(data["win"].mean(), 3), "\n")
 
     model, scaler, test_idx = train_and_evaluate(data)
 
-    # Example: need 30 runs in 24 balls, 7 wickets in hand
-    # target 180, score 150, wickets fallen 3, balls bowled 96
-    p = predict_win(model, scaler, target=180, score=150, wickets_fallen=3, balls_bowled=96)
-    print(f"\nExample: need 30 from 24 balls, 7 wickets left -> win chance {p*100:.1f}%")
+    # Graph for one test match
+    test_match = data.iloc[test_idx]["match_id"].iloc[0]
+    plot_match(model, scaler, data, test_match)
+
+    # Take input from the user
+    ask_user_and_predict(model, scaler)
 
     # Graph for the first match in the test set
     test_match = data.iloc[test_idx]["match_id"].iloc[0]
     plot_match(model, scaler, data, test_match)
+    plt.show()
